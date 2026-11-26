@@ -671,7 +671,7 @@ let layers = [], basemap = null, preview = null; // map layers
 const mapEl = $("map");
 const IS_SMALL = matchMedia("(pointer: coarse)").matches || innerWidth<900; // phones/tablets get lighter meshes and textures
 const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, IS_SMALL ? 1.5 : 2)); // phones: fewer pixels to draw and hold in memory
 mapEl.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38,1,0.05,200);
@@ -747,7 +747,7 @@ function cssVar(n){ return getComputedStyle(document.documentElement).getPropert
 function parseColor(c){ const cv=document.createElement("canvas").getContext("2d"); cv.fillStyle=c; const s=cv.fillStyle; if(s[0]==="#") return [parseInt(s.slice(1,3),16),parseInt(s.slice(3,5),16),parseInt(s.slice(5,7),16),1];
   const m=s.match(/[\d.]+/g).map(Number); return [m[0],m[1],m[2],m[3]??1]; }
 function paintTerrain(){
-  const hi=DEM.w>600, TW=hi?(DEM.w>2500 && !IS_SMALL ? 3072 : 2048):1600, TH=Math.round(TW*(DEM.north-DEM.south)/(DEM.east-DEM.west)*KY/KX);
+  const hi=DEM.w>600, TW=hi?(IS_SMALL ? 1536 : DEM.w>2500 ? 3072 : 2048):1600, TH=Math.round(TW*(DEM.north-DEM.south)/(DEM.east-DEM.west)*KY/KX);
   terrainCanvas.width=lineCanvas.width=TW; terrainCanvas.height=lineCanvas.height=TH;
   const ctx=terrainCanvas.getContext("2d"), img=ctx.createImageData(TW,TH), d=img.data;
   const lctx=lineCanvas.getContext("2d"), limg=lctx.createImageData(TW,TH), LD=limg.data, lc=parseColor(cssVar("--t-line"));
@@ -2368,7 +2368,7 @@ const HISTORIC_LINES = [ // [match on OSM name, class filter, label]
 ];
 const [histCanvas, histTexture] = makeCanvasTex();
 function paintHistoric(){
-  const [W,H]=demCanvasSize(IS_SMALL?2048:4096); histCanvas.width=W; histCanvas.height=H;
+  const [W,H]=demCanvasSize(IS_SMALL?1280:4096); histCanvas.width=W; histCanvas.height=H;
   const g=histCanvas.getContext("2d"), ppm=W/((DEM.east-DEM.west)*KX*1000); // pixels per meter
   const ink=cssVar("--hist-ink")||"#5A3418", halo=cssVar("--hist-halo")||"rgba(255,250,240,.9)";
   g.clearRect(0,0,W,H); g.lineCap="round"; g.lineJoin="round";
@@ -2460,7 +2460,7 @@ function landAgency(t){
 let landData=null, landDoc=null, loadedLandUrl=null;
 const [landCanvas, landTexture] = makeCanvasTex();
 function paintLand(){
-  const [W,H]=demCanvasSize(IS_SMALL?1536:2048); landCanvas.width=W; landCanvas.height=H;
+  const [W,H]=demCanvasSize(IS_SMALL?1024:2048); landCanvas.width=W; landCanvas.height=H;
   const g=landCanvas.getContext("2d"); g.clearRect(0,0,W,H);
   if(!landData) { landTexture.needsUpdate=true; return; }
   const areas=[...landData.areas].sort((a,b)=>LAND_ORDER.indexOf(a.a)-LAND_ORDER.indexOf(b.a));
@@ -2684,7 +2684,10 @@ onTheme(); render(); requestAnimationFrame(frame);
 (async()=>{
   // map layers ship with the site as plain files
   try{
-    const man=await (await fetch("data/manifest.json")).json();
+    // phones get a lighter copy of every map file (data/m/: ~1/7 the pixels, 5 m elevation) so the page fits in mobile memory
+    let man=null;
+    if(IS_SMALL){ try{ const r=await fetch("data/manifest-m.json"); if(r.ok) man=await r.json(); }catch(e){} }
+    if(!man) man=await (await fetch("data/manifest.json")).json();
     basemap=man.basemap||null;
     layers=(man.layers||[]).map(l=>({...l, kind:"historical"}));
     onTileDocs(TILESETS.satellite, fakeSnap(man.satTiles));
